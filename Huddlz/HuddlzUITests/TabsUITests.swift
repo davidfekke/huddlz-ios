@@ -1,6 +1,5 @@
 import XCTest
 
-/// The tab bar holds Agenda and Groups; Discover is the search tab.
 @MainActor
 final class TabsUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -8,31 +7,38 @@ final class TabsUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testLaunchingShowsDiscoverWithItsSearchFieldAndACollapsedTabPill() {
+    func testDiscoverKeepsSearchAboveTheFeedAndAllThreeTabsInReach() {
         let app = launch()
-        XCTAssertTrue(app.staticTexts["Find your people."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews.staticTexts["Discover"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields["Search huddlz"].exists)
+        let typeFilter = app.buttons["Event type: All types"]
+        XCTAssertTrue(typeFilter.isHittable)
+        XCTAssertLessThanOrEqual(typeFilter.frame.maxX, app.frame.maxX)
         XCTAssertTrue(app.tabBars.buttons["Agenda"].exists)
-        if #available(iOS 27, *) {
-            // iOS 27 keeps every tab in the pill and puts Discover's search field in the navigation bar.
-            XCTAssertTrue(app.navigationBars.searchFields["Search huddlz"].exists)
-            XCTAssertTrue(app.tabBars.buttons["Groups"].exists)
-        } else {
-            // The search tab is selected: its field is expanded and the other tabs fold into one pill.
-            XCTAssertFalse(app.tabBars.buttons["Groups"].exists)
-        }
+        let search = app.textFields["Search huddlz"]
+        XCTAssertTrue(search.isHittable)
+        XCTAssertGreaterThanOrEqual(search.frame.minY, app.scrollViews.staticTexts["Discover"].firstMatch.frame.maxY)
+        let frame = search.frame
+        XCTAssertTrue(app.tabBars.buttons["Groups"].isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Discover"].isSelected)
+        app.tabBars.buttons["Groups"].tap()
+        let groups = app.textFields["Search groups"]
+        XCTAssertTrue(groups.waitForExistence(timeout: 5))
+        XCTAssertEqual(groups.frame.minY, frame.minY, accuracy: 1)
+        XCTAssertEqual(groups.frame.minX, frame.minX, accuracy: 1)
+        XCTAssertEqual(groups.frame.height, frame.height, accuracy: 1)
+        XCTAssertTrue(app.buttons["All groups"].isSelected)
 
         app.tabBars.buttons["Agenda"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your agenda"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["Agenda"].isSelected)
         XCTAssertTrue(app.tabBars.buttons["Groups"].exists)
         XCTAssertTrue(app.tabBars.buttons["Discover"].exists)
-        XCTAssertFalse(app.searchFields["Search huddlz"].exists)
+        XCTAssertFalse(app.textFields["Search huddlz"].exists)
 
         app.tabBars.buttons["Discover"].tap()
-        XCTAssertTrue(app.staticTexts["Find your people."].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields["Search huddlz"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews.staticTexts["Discover"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 5))
     }
 
     func testAgendaAndGroupsAskSignedOutVisitorsToSignIn() {
@@ -41,12 +47,13 @@ final class TabsUITests: XCTestCase {
 
         app.tabBars.buttons["Agenda"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your agenda"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Find your people."].exists)
+        XCTAssertFalse(app.scrollViews.staticTexts["Discover"].exists)
         app.buttons["Sign in"].tap()
         XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
         app.buttons["Close account"].tap()
 
         app.tabBars.buttons["Groups"].tap()
+        app.buttons["Your groups"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your groups"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Sign in to see your agenda"].exists)
         app.buttons["Sign in"].tap()
@@ -83,7 +90,7 @@ final class TabsUITests: XCTestCase {
           "title":"Coffee with neighbors","description":"Bring a mug and meet your neighbors.",
           "starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T16:00:00Z",
           "time_zone":"America/New_York","event_type":"in_person",
-          "physical_location":"Juniper Café","thumbnail_url":null,"lifecycle_state":"published"
+          "physical_location":"Juniper Café","thumbnail_url":null,"status":"upcoming"
         }}
         """
     }

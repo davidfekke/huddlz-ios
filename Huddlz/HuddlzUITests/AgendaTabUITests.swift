@@ -32,6 +32,15 @@ final class AgendaTabUITests: XCTestCase {
         XCTAssertTrue(hikeRow.waitForExistence(timeout: 5))
     }
 
+    func testEmptyAgendaOpensDiscover() {
+        let app = launch(agendaResponses: [["status": 200, "body": page([])]])
+        openAgenda(app)
+        XCTAssertTrue(app.staticTexts["Nothing on your agenda"].waitForExistence(timeout: 5))
+        app.buttons["Explore huddlz"].tap()
+        XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Discover"].isSelected)
+    }
+
     private func openAgenda(_ app: XCUIApplication) {
         XCTAssertTrue(app.tabBars.buttons["Agenda"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Agenda"].tap()
@@ -70,7 +79,7 @@ final class AgendaTabUITests: XCTestCase {
           "title":"Coffee with neighbors","description":"Bring a mug and meet your neighbors.",
           "starts_at":"2099-09-14T13:00:00Z","ends_at":"2099-09-14T15:00:00Z",
           "time_zone":"America/New_York","event_type":"in_person",
-          "physical_location":"Juniper Café","thumbnail_url":null,"lifecycle_state":"published",
+          "physical_location":"Juniper Café","thumbnail_url":null,"status":"upcoming",
           "attendance_state":"confirmed"
         }}
         """
@@ -82,7 +91,7 @@ final class AgendaTabUITests: XCTestCase {
           "title":"Riverside hike","description":"Bring water.",
           "starts_at":"2099-09-15T23:00:00Z","ends_at":"2099-09-16T01:00:00Z",
           "time_zone":"America/New_York","event_type":"in_person",
-          "physical_location":"Riverside Park","thumbnail_url":null,"lifecycle_state":"published",
+          "physical_location":"Riverside Park","thumbnail_url":null,"status":"upcoming",
           "attendance_state":"waitlisted"
         }}
         """

@@ -9,14 +9,35 @@ struct ContentView: View {
     @State private var account = AccountStore()
     @SceneStorage("selectedTab") private var selectedTab = AppTab.discover
 
+    @State private var huddlSearch = ""
+    @State private var groupSearch = ""
+    @State private var discoverRoot = UUID()
+    @State private var groupsRoot = UUID()
+
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Agenda", systemImage: "calendar", value: .agenda) { AgendaView() }
-            Tab("Groups", systemImage: "person.2", value: .groups) { GroupsView() }
-            // The search role places Discover in its own circle beside the other tabs.
-            Tab("Discover", systemImage: "magnifyingglass", value: .discover, role: .search) { DiscoveryView() }
+            Tab("Discover", systemImage: "safari", value: .discover) {
+                DiscoveryView(searchText: $huddlSearch, root: discoverRoot) { term in
+                    groupSearch = term
+                    groupsRoot = UUID()
+                    selectedTab = .groups
+                }
+            }
+            Tab("Agenda", systemImage: "calendar", value: .agenda) {
+                AgendaView {
+                    discoverRoot = UUID()
+                    selectedTab = .discover
+                }
+            }
+            Tab("Groups", systemImage: "person.2", value: .groups) {
+                GroupsView(search: $groupSearch) { term in
+                    huddlSearch = term
+                    discoverRoot = UUID()
+                    selectedTab = .discover
+                }
+                .id(groupsRoot)
+            }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
         .tint(HuddlStyle.accent)
         .environment(account)
         .task { await account.restore() }

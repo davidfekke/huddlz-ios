@@ -89,7 +89,7 @@ private struct ReportView: View {
                             .font(.body.weight(.semibold))
                             .frame(width: 28, height: 28)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Close report")
                     .disabled(store.isReporting)
@@ -123,7 +123,7 @@ private struct ReportView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.glassProminent)
+                .primaryAction()
                 .disabled(!store.canReport(reason: reason, details: details))
                 if store.isReporting { ProgressView("Sending…") }
                 if let message = store.reportError { Text(message).foregroundStyle(.secondary) }
@@ -135,7 +135,7 @@ private struct ReportView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationBackground(.regularMaterial)
+        .presentationBackground(HuddlStyle.background)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(store.isReporting)

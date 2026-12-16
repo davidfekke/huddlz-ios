@@ -1,12 +1,15 @@
 import SwiftUI
 
 struct DiscoveryView: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isShowingAccount = false
     @State private var store = DiscoveryStore()
-    @State private var badges = SearchBadgeStore()
+    private var badges: SearchBadgeStore { account.searchBadges }
     @State private var badgeRefresh = UUID()
-    @State private var searchText = ""
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var searchText: String
+    let root: UUID
+    let searchGroups: (String) -> Void
     @State private var preferences = DiscoveryPreferences()
     @Environment(AccountStore.self) private var account
     @State private var isChoosingLocation = false
@@ -16,65 +19,51 @@ struct DiscoveryView: View {
         NavigationStack {
             discoveryContent
         }
-        .onChange(of: searchText) { _, value in
-            if value.isEmpty { preferences.query.text = "" }
+        .id(root)
+        .task(id: searchText) {
+            let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !term.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            }
+            preferences.query.text = term
         }
-        .task(id: account.user?.id) { await preferences.loadProfile(for: account) }
-        .sheet(isPresented: $isShowingAccount) { AccountView { preferences.selectPlace($0) } }
+        .task(id: Profile(userID: account.user?.id, savedCity: account.savedCity)) { await preferences.loadProfile(for: account) }
+        .sheet(isPresented: $isShowingAccount) { AccountView() }
         .sheet(isPresented: $isChoosingLocation) {
             LocationSearchView(place: Binding(get: { preferences.query.place }, set: { preferences.selectPlace($0) }))
         }
     }
 
-    private var usesNavigationBarSearch: Bool {
-        if #available(iOS 27, *) { true } else { false }
+    private struct Profile: Equatable {
+        let userID: String?
+        let savedCity: DiscoveryPlace?
     }
 
     private var discoveryContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                if !usesNavigationBarSearch {
-                    BrandHeader { isShowingAccount = true }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Find your people.")
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    Text("Find a huddl worth showing up to.")
-                        .foregroundStyle(.secondary)
-                }
-                filters
-                if !preferences.query.text.isEmpty { searchSummary }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                BrowseHeader(title: "Discover", prompt: "Search huddlz", text: $searchText,
+                             openAccount: { isShowingAccount = true }) { filters }
+                RelatedSearch(destination: "groups", text: searchText, perform: searchGroups)
                 results
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
-            .padding(.top, usesNavigationBarSearch ? 8 : 20)
+            .padding(.top, 8)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        // With the navigation bar hidden on iOS 26, fade scrolled cards under the status bar.
-        .overlay(alignment: .top) {
-            if horizontalSizeClass == .compact, !usesNavigationBarSearch {
-                GeometryReader { proxy in
-                    LinearGradient(colors: [HuddlStyle.background, HuddlStyle.background.opacity(0)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: proxy.safeAreaInsets.top + 16)
-                        .ignoresSafeArea(edges: .top)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background { AmbientBackground() }
         .background { SearchBadgeLoader(store: badges, visibility: visibility, refresh: badgeRefresh) }
         .background { DiscoveryPaginationLoader(store: store, visibility: visibility) }
         .onChange(of: store.isLoading) { _, isLoading in
             if isLoading { visibility.clear() }
         }
-        .modifier(DiscoverySearchChrome(searchText: $searchText,
-                                        usesNavigationBarSearch: usesNavigationBarSearch,
-                                        horizontalSizeClass: horizontalSizeClass,
-                                        openAccount: { isShowingAccount = true }))
+        .toolbar(horizontalSizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
+        .navigationTitle(horizontalSizeClass == .compact ? "Discover" : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
         // The first search waits for the saved session check, so it runs once, as the right person.
         .task(id: SearchRequest(query: preferences.query, userID: account.user?.id, isReady: account.hasCheckedSession)) {
             guard account.hasCheckedSession else { return }
@@ -88,7 +77,6 @@ struct DiscoveryView: View {
                 badgeRefresh = UUID()
             }
         }
-        .onSubmit(of: .search) { preferences.query.text = searchText }
         .refreshable { await refresh() }
         .navigationDestination(for: Huddl.ID.self) { HuddlDetailView(id: $0) }
     }
@@ -98,24 +86,34 @@ struct DiscoveryView: View {
         badgeRefresh = UUID()
     }
 
-    // Filters are glass chips in one row that scrolls sideways; a chosen filter keeps the accent so it stands out.
     private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
                     locationFilter
                     dateFilter
                     typeFilter
                 }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        locationFilter
+                        dateFilter
+                        typeFilter
+                    }
+                }
             }
-            .buttonStyle(.glass)
         }
-        .scrollClipDisabled()
+        .font(.subheadline.weight(.medium))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(.secondary)
+        .frame(minHeight: 44)
     }
 
     @ViewBuilder private var locationFilter: some View {
         Button { isChoosingLocation = true } label: {
-            Label(preferences.query.place?.name ?? "Anywhere", systemImage: "mappin.and.ellipse")
+            Label(preferences.query.place?.name ?? "Anywhere", systemImage: "mappin")
                 .lineLimit(1)
                 .frame(minHeight: 32)
         }
@@ -137,29 +135,17 @@ struct DiscoveryView: View {
         }
     }
 
-    /// Once the keyboard closes the search field can minimize, so the results say what they match.
-    private var searchSummary: some View {
-        HStack(spacing: 12) {
-            Text("Results for “\(preferences.query.text)”")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Button("Clear search") {
-                searchText = ""
-                preferences.query.text = ""
-            }
-            .font(.subheadline)
-        }
-    }
-
     private var dateFilter: some View {
         Menu {
             Picker("When", selection: $preferences.query.dates) {
                 ForEach(DiscoveryDates.allCases) { date in Text(date.title).tag(date) }
             }
         } label: {
-            Label(preferences.query.dates.title, systemImage: "calendar")
-                .frame(minHeight: 32)
+            HStack(spacing: 5) {
+                Text(preferences.query.dates == .upcoming ? "Date" : preferences.query.dates.title)
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }
+            .frame(minHeight: 30)
         }
         .foregroundStyle(preferences.query.dates == .upcoming ? Color.primary : HuddlStyle.accent)
         .accessibilityLabel("When: \(preferences.query.dates.title)")
@@ -172,8 +158,11 @@ struct DiscoveryView: View {
                 ForEach(EventType.allCases) { type in Text(type.title).tag(Optional(type)) }
             }
         } label: {
-            Label(preferences.query.eventType?.title ?? "All types", systemImage: "person.2")
-                .frame(minHeight: 32)
+            HStack(spacing: 5) {
+                Text(preferences.query.eventType?.title ?? "Type")
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }
+            .frame(minHeight: 30)
         }
         .foregroundStyle(preferences.query.eventType == nil ? Color.primary : HuddlStyle.accent)
         .accessibilityLabel("Event type: \(preferences.query.eventType?.title ?? "All types")")
@@ -190,7 +179,7 @@ struct DiscoveryView: View {
                     Button("Try refreshing again") {
                         Task { await refresh() }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -206,7 +195,7 @@ struct DiscoveryView: View {
                 Text(message)
             } actions: {
                 Button("Try again") { Task { await store.search(preferences.query, token: await account.browsingToken()) } }
-                    .buttonStyle(.glassProminent)
+                    .primaryAction()
             }
         } else if store.huddlz.isEmpty {
             ContentUnavailableView {
@@ -218,7 +207,7 @@ struct DiscoveryView: View {
             } actions: {
                 if preferences.query != DiscoveryQuery() {
                     Button("Clear search and filters") { searchText = ""; preferences.selectPlace(nil); preferences.query = DiscoveryQuery() }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
                 }
             }
         } else {
@@ -236,40 +225,6 @@ struct DiscoveryView: View {
                 }
                 DiscoveryPaginationFooter(store: store)
             }
-        }
-    }
-}
-
-private struct DiscoverySearchChrome: ViewModifier {
-    @Binding var searchText: String
-    let usesNavigationBarSearch: Bool
-    let horizontalSizeClass: UserInterfaceSizeClass?
-    let openAccount: () -> Void
-
-    func body(content: Content) -> some View {
-        if usesNavigationBarSearch {
-            // iOS 27 keeps the Discover tab inside the tab bar pill and places `.searchable` in the navigation bar.
-            content
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.visible, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        BrandWordmark()
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                    ToolbarItem(placement: .topBarTrailing) {
-                        AccountButton(openAccount: openAccount)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search huddlz")
-        } else {
-            // iOS 26 puts the search-role tab's field in the bottom tab bar and expands it when tapped.
-            content
-                .toolbar(horizontalSizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
-                .searchable(text: $searchText, prompt: "Search huddlz")
-                .searchToolbarBehavior(.minimize)
         }
     }
 }
@@ -321,7 +276,7 @@ private struct DiscoveryPaginationFooter: View {
                     Button("Try loading more again") {
                         Task { await store.loadMore() }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .disabled(store.isRefreshing)
                 } else {
                     Color.clear.accessibilityHidden(true)

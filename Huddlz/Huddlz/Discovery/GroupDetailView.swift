@@ -6,6 +6,7 @@ struct GroupDetailView: View {
     @Environment(AccountStore.self) private var account
     @State private var store: GroupDetailStore
     @State private var reload = UUID()
+    @State private var signingIn = false
     @State private var moreRequest: UUID?
     @State private var titleBottom = CGFloat.infinity
     @State private var scrolled: CGFloat = 0
@@ -34,22 +35,24 @@ struct GroupDetailView: View {
                                 if let location = group.attributes.location, !location.isEmpty {
                                     Label(location, systemImage: "mappin.and.ellipse")
                                         .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(HuddlStyle.metadata)
                                 }
                             }
                         }
+                        GroupMembershipView(group: group, showAccount: $signingIn)
+                            .id(account.user?.id)
                         VStack(alignment: .leading, spacing: 8) {
                             Text("About this group").font(.title3.bold())
                             Text(group.attributes.description ?? "The group hasn’t added a description yet.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(HuddlStyle.metadata)
                                 .textSelection(.enabled)
                         }
                         Text("Upcoming huddlz").font(.title3.bold())
                         if let huddlzError {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Couldn’t load upcoming huddlz.").font(.headline)
-                                Text(huddlzError).foregroundStyle(.secondary)
-                                Button("Try loading huddlz again") { reload = UUID() }.buttonStyle(.glass)
+                                Text(huddlzError).foregroundStyle(HuddlStyle.metadata)
+                                Button("Try loading huddlz again") { reload = UUID() }.buttonStyle(.bordered)
                             }
                         } else if !hasLoadedHuddlz {
                             ProgressView("Loading huddlz…").frame(maxWidth: .infinity, minHeight: 120)
@@ -57,18 +60,20 @@ struct GroupDetailView: View {
                             ContentUnavailableView("No upcoming huddlz", systemImage: "calendar",
                                                    description: Text("Check back for the group’s next gathering."))
                         }
-                        ForEach(huddlz) { huddl in
-                            NavigationLink { HuddlDetailView(id: huddl.id) } label: { HuddlCard(huddl: huddl) }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("huddl-\(huddl.id)")
+                        LazyVStack(spacing: 0) {
+                            ForEach(huddlz) { huddl in
+                                NavigationLink { HuddlDetailView(id: huddl.id) } label: { HuddlCard(huddl: huddl) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("huddl-\(huddl.id)")
+                            }
                         }
                         if nextPage != nil {
                             if isLoadingMore {
                                 ProgressView("Loading more…").frame(maxWidth: .infinity)
                             } else {
-                                if moreError { Text("Couldn’t load more huddlz.").foregroundStyle(.secondary) }
+                                if moreError { Text("Couldn’t load more huddlz.").foregroundStyle(HuddlStyle.metadata) }
                                 Button(moreError ? "Try loading more again" : "Load more huddlz") { moreRequest = UUID() }
-                                    .buttonStyle(.glass)
+                                    .buttonStyle(.bordered)
                                     .frame(maxWidth: .infinity)
                             }
                         }
@@ -86,7 +91,7 @@ struct GroupDetailView: View {
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Try again") { reload = UUID() }.buttonStyle(.glassProminent)
+                    Button("Try again") { reload = UUID() }.primaryAction()
                 }
                 .padding(20)
             } else {
@@ -95,10 +100,13 @@ struct GroupDetailView: View {
             }
         }
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in scrolled = offset }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background { AmbientBackground() }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(HuddlStyle.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             // As on the huddl page, the bar names the group only once the page's own title scrolls under it.
             ToolbarItem(placement: .principal) {
@@ -112,9 +120,10 @@ struct GroupDetailView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: titleBottom < scrolled)
         .moderation(of: .group(id), isShown: group != nil)
+        .sheet(isPresented: $signingIn) { AccountView() }
         .task(id: reload) { await load() }
         // A block or unblock, or signing in or out, changes which huddlz this person sees here.
-        .onChange(of: Viewer(userID: account.user?.id, blocks: account.blockRevision)) {
+        .onChange(of: Viewer(userID: account.user?.id, blocks: account.blockRevision, memberships: account.membershipRevision)) {
             Task { await store.reloadHuddlz(token: await account.browsingToken()) }
         }
         .task(id: moreRequest) {
@@ -161,5 +170,6 @@ struct GroupDetailView: View {
     private struct Viewer: Equatable {
         let userID: String?
         let blocks: UUID
+        let memberships: UUID
     }
 }

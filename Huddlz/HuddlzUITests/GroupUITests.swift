@@ -19,11 +19,11 @@ final class GroupUITests: XCTestCase {
         let card = app.buttons["huddl-walk"]
         for _ in 0..<3 where !card.isHittable { app.swipeUp() }
         XCTAssertTrue(card.exists)
-        // The group's cards share Discover's anatomy: date stamp, type tag, weekday and start time.
+        // Group and Discover rows show the local date, time and venue.
         let label = card.label.replacingOccurrences(of: "\u{202F}", with: " ")
         XCTAssertTrue(label.contains("River walk"), label)
         XCTAssertTrue(label.contains("Sep 11"), label)
-        XCTAssertTrue(label.contains("Fri 8:00 AM CDT"), label)
+        XCTAssertTrue(label.contains("Fri, Sep 11 · 8:00 AM CDT"), label)
         XCTAssertTrue(label.contains("Online"), label)
         card.tap()
         XCTAssertTrue(app.staticTexts["A walk by the river."].waitForExistence(timeout: 5))
@@ -68,6 +68,6 @@ final class GroupUITests: XCTestCase {
     }
     private func page(_ events: [String]) -> String { "{\"data\":[\(events.joined(separator: ","))]}" }
     private let group = #"{"data":{"type":"group","id":"neighbors","attributes":{"name":"Juniper Neighbors","description":"Neighbors who love getting outside.","location":"Austin, TX"}}}"#
-    private let coffee = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","lifecycle_state":"published"}}"#
-    private let walk = #"{"type":"huddl","id":"walk","attributes":{"title":"River walk","description":"A walk by the river.","starts_at":"2026-09-11T13:00:00Z","ends_at":"2026-09-11T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","lifecycle_state":"published"}}"#
+    private let coffee = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","status":"upcoming"}}"#
+    private let walk = #"{"type":"huddl","id":"walk","attributes":{"title":"River walk","description":"A walk by the river.","starts_at":"2026-09-11T13:00:00Z","ends_at":"2026-09-11T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","status":"upcoming"}}"#
 }
