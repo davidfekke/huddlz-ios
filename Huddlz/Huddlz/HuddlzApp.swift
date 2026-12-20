@@ -9,6 +9,8 @@ import SwiftUI
 
 @main
 struct HuddlzApp: App {
+    @UIApplicationDelegateAdaptor(PushNotificationAppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             ContentView()
