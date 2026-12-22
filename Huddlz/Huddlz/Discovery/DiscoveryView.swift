@@ -9,17 +9,24 @@ struct DiscoveryView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var searchText: String
     let root: UUID
+    @Binding var meetingRequest: MeetingNotificationRequest?
     let searchGroups: (String) -> Void
     @State private var preferences = DiscoveryPreferences()
     @Environment(AccountStore.self) private var account
     @State private var isChoosingLocation = false
     @State private var visibility = DiscoveryScrollVisibility()
+    @State private var path: [Huddl.ID] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             discoveryContent
         }
         .id(root)
+        .task(id: meetingRequest?.requestID) {
+            guard let meetingRequest else { return }
+            path = [meetingRequest.huddlID]
+            self.meetingRequest = nil
+        }
         .task(id: searchText) {
             let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !term.isEmpty {

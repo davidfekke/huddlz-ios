@@ -7,17 +7,19 @@ enum AppTab: String {
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var account = AccountStore()
+    @State private var meetingNotifications = MeetingNotificationStore.shared
     @SceneStorage("selectedTab") private var selectedTab = AppTab.discover
 
     @State private var huddlSearch = ""
     @State private var groupSearch = ""
     @State private var discoverRoot = UUID()
     @State private var groupsRoot = UUID()
+    @State private var meetingRequest: MeetingNotificationRequest?
 
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab("Discover", systemImage: "safari", value: .discover) {
-                DiscoveryView(searchText: $huddlSearch, root: discoverRoot) { term in
+                DiscoveryView(searchText: $huddlSearch, root: discoverRoot, meetingRequest: $meetingRequest) { term in
                     groupSearch = term
                     groupsRoot = UUID()
                     selectedTab = .groups
@@ -43,6 +45,13 @@ struct ContentView: View {
         .task { await account.restore() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await account.restore() } }
+        }
+        .onChange(of: meetingNotifications.request) { _, request in
+            guard let request else { return }
+            meetingRequest = request
+            discoverRoot = UUID()
+            selectedTab = .discover
+            meetingNotifications.consume(request)
         }
     }
 }
