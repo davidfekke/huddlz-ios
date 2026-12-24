@@ -15,7 +15,7 @@ struct AccountSession: Decodable {
 }
 
 struct AccountClient {
-    private let baseURL: URL
+    let baseURL: URL
     private let fetch: (URLRequest) async throws -> (Data, URLResponse)
 
     init(

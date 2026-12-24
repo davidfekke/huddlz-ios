@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>HuddlzAPIBaseURL</key>
-	<string>https://huddlz.com</string>
+	<string>$(HUDDLZ_API_BASE_URL)</string>
 </dict>
 </plist>

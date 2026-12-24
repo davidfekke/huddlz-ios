@@ -1,13 +1,22 @@
 import Foundation
 
 enum ServerConfiguration {
-    static let productionURL = URL(string: "https://huddlz.com")!
+    nonisolated static let productionURL = URL(string: "https://huddlz.com")!
+
+    #if DEBUG
+    static let usesTestFixtures = ProcessInfo.processInfo.environment["HUDDLZ_UI_HTTP_SCRIPT"] != nil
+        || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    #endif
 
     static let baseURL: URL = {
         #if SWIFT_PACKAGE
         // The standalone store tests run without an app bundle.
         return productionURL
         #else
+        #if DEBUG
+        // Fixture pagination links use the production origin even with a local override.
+        if usesTestFixtures { return productionURL }
+        #endif
         guard let value = Bundle.main.object(forInfoDictionaryKey: "HuddlzAPIBaseURL") as? String,
               let url = URL(string: value),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
